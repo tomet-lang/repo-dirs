@@ -1,0 +1,12 @@
+[package]
+name = "repo-dirs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+description = "Repository-level .config directory discovery and config path resolution"
+repository = "https://github.com/tomet-lang/repo-dirs"
+keywords = ["config", "dotconfig", "repository", "xdg", "paths"]
+categories = ["config", "filesystem"]
+
+[dependencies]
