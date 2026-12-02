@@ -20,12 +20,20 @@ Many developer tools support repository-local configuration inside `<repo>/.conf
 1. **`.config/` discovery (`RepoDirs::discover_config`)**: Walks upward looking for a `.config/` directory, stopping **before** `$HOME` (or `%USERPROFILE%` on Windows) so `$HOME/.config` is never mistaken for a repository root.
 2. **VCS root fallback (`RepoDirs::discover_vcs`)**: If no `.config/` directory is found below `$HOME`, walks upward looking for VCS markers (`.jj`, `.git`, `.hg`, `.svn`, `.pijul`, `.fossil`) via `Path::try_exists()`, so file-based `.git` markers in worktrees and submodules are matched as well.
 
+For custom workflows, use [`DiscoverOptions`](src/root.rs) with `RepoDirs::discover_with`, `RepoDirs::discover_markers`, or `RepoDirs::discover_all`:
+
+- **Custom config dir or markers**: `.config_dir(Some(".mytool"))` / `.config_dir(None)` and `.markers(&["Cargo.toml"])` / `.markers(&[])`.
+- **Search order (`SearchOrder`)**: `Innermost` *(default)* or `Outermost` (e.g. finding a Cargo workspace root instead of a nested crate).
+- **Stop boundary**: `.stop_at(path)` sets an explicit stop boundary; `.no_home_stop()` disables the `$HOME` guard.
+- **Hierarchical / monorepo roots**: `RepoDirs::discover_all(start, &options)` collects all matching roots in `SearchOrder` order.
+
 ## Config Resolution & Conflict Policies
 
-Use `repo.locate()` (`ConfigLocator`) to declare candidate paths in order (`.in_config(...)` for `<root>/.config/<rel>` and `.in_root(...)` for `<root>/<rel>`):
+Use `repo.locate()` (`ConfigLocator`) to declare candidate paths in order (`.in_config(...)` for `<root>/.config/<rel>`, `.in_root(...)` for `<root>/<rel>`, and `.candidate(...)` for arbitrary explicit paths such as CLI/env overrides):
 
 - **`ConflictPolicy::Deny`** *(default)*: Returns `Err(ResolveError::Ambiguous(paths))` if two or more candidate files exist on disk, preventing silent configuration shadowing.
 - **`ConflictPolicy::FirstWins`**: Returns the first existing candidate in declaration order.
+- **`resolve_all()`**: Returns all existing candidate files in declaration order (useful for layered/merged configs).
 - **`preferred()`**: Returns the first declared candidate path (useful for `init` commands creating a new config file).
 
 ## Example

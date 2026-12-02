@@ -2,8 +2,10 @@
 //!
 //! `repo-dirs` is the repository-level counterpart to user-level XDG crates such
 //! as `directories` and `etcetera`. It locates a project's `.config/` directory
-//! (stopping before `$HOME`, with VCS root fallback) and resolves candidate
-//! configuration file paths with explicit conflict handling.
+//! (stopping before `$HOME`, with VCS root fallback), supports custom markers,
+//! search order, stop boundaries, and monorepo root collection via
+//! [`DiscoverOptions`] and [`SearchOrder`], and resolves candidate configuration
+//! file paths with explicit conflict handling.
 //!
 //! # Example
 //!
@@ -33,4 +35,4 @@ mod locate;
 mod root;
 
 pub use locate::{ConfigLocator, ConflictPolicy, ResolveError};
-pub use root::{NamespaceDirs, RepoDirs};
+pub use root::{DiscoverOptions, NamespaceDirs, RepoDirs, SearchOrder};

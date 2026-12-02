@@ -92,6 +92,13 @@ impl ConfigLocator {
         self
     }
 
+    /// Appends an explicit candidate path (for example from a CLI flag or environment variable).
+    #[must_use]
+    pub fn candidate(mut self, path: impl Into<PathBuf>) -> Self {
+        self.push_unique(path.into());
+        self
+    }
+
     /// Sets the [`ConflictPolicy`] used when resolving candidates.
     #[must_use]
     pub fn conflict_policy(mut self, policy: ConflictPolicy) -> Self {
@@ -134,12 +141,7 @@ impl ConfigLocator {
                 Ok(None)
             }
             ConflictPolicy::Deny => {
-                let mut found = Vec::new();
-                for candidate in &self.candidates {
-                    if candidate.try_exists()? {
-                        found.push(candidate.clone());
-                    }
-                }
+                let found = self.resolve_all()?;
                 match found.len() {
                     0 => Ok(None),
                     1 => Ok(found.into_iter().next()),
@@ -147,6 +149,24 @@ impl ConfigLocator {
                 }
             }
         }
+    }
+
+    /// Returns all candidate configuration files that exist on disk, in declaration order.
+    ///
+    /// Unlike [`Self::resolve`], this method ignores [`ConflictPolicy`] and returns
+    /// every existing candidate, which is useful for layered or merged configurations.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ResolveError::Io`] if probing a candidate path fails.
+    pub fn resolve_all(&self) -> Result<Vec<PathBuf>, ResolveError> {
+        let mut found = Vec::new();
+        for candidate in &self.candidates {
+            if candidate.try_exists()? {
+                found.push(candidate.clone());
+            }
+        }
+        Ok(found)
     }
 
     fn push_unique(&mut self, path: PathBuf) {
@@ -285,5 +305,51 @@ mod tests {
             .unwrap();
 
         assert_eq!(resolved, Some(cfg1));
+    }
+
+    #[test]
+    fn candidate_adds_arbitrary_path_and_deduplicates() {
+        let tmp = TempDir::new("candidate");
+        let repo = RepoDirs::from_root(tmp.path());
+        let override_cfg = tmp.path().join("override.toml");
+        fs::write(&override_cfg, "override = true").unwrap();
+
+        let locator = repo
+            .locate()
+            .candidate(&override_cfg)
+            .in_config("mytool.toml")
+            .candidate(override_cfg.clone());
+
+        assert_eq!(
+            locator.candidates(),
+            &[override_cfg.clone(), repo.config_file("mytool.toml")]
+        );
+        assert_eq!(locator.resolve().unwrap(), Some(override_cfg));
+    }
+
+    #[test]
+    fn resolve_all_returns_existing_candidates_in_declaration_order() {
+        let tmp = TempDir::new("resolve-all");
+        let repo = RepoDirs::from_root(tmp.path());
+        fs::create_dir_all(repo.config_dir()).unwrap();
+
+        let cli_cfg = tmp.path().join("cli.toml");
+        let cfg1 = repo.config_file("mytool.toml");
+        let missing = tmp.path().join("missing.toml");
+        let cfg2 = tmp.path().join(".mytool.toml");
+        fs::write(&cli_cfg, "cli = 1").unwrap();
+        fs::write(&cfg1, "a = 1").unwrap();
+        fs::write(&cfg2, "a = 2").unwrap();
+
+        let resolved = repo
+            .locate()
+            .candidate(&cli_cfg)
+            .in_config("mytool.toml")
+            .candidate(&missing)
+            .in_root(".mytool.toml")
+            .resolve_all()
+            .unwrap();
+
+        assert_eq!(resolved, vec![cli_cfg, cfg1, cfg2]);
     }
 }
